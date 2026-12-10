@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>One-time</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>One Time Donors-Learn More</name>
+    <style>none</style>
+    <subject>See the Impact of Your Support</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

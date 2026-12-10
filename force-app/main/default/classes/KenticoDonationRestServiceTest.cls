@@ -206,6 +206,69 @@ private class KenticoDonationRestServiceTest {
         Assert.areEqual(500, RestContext.response.statusCode);
     }
 
+    //SFESWCSD-92 a new-format sponsorship sent to the old /InsertWSData endpoint is handled by the sponsorship service
+    @IsTest
+    static void insertWSDataRoutesNewFormatSponsorship() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        DonationRequest request = sponsorshipRequest(ApiConstants.DONOR_INDIVIDUAL);
+        prepareRestRequest('/services/apexrest/InsertWSData/', request);
+        Test.startTest();
+        InsertWSData.CreateWSTransaction();
+        Test.stopTest();
+
+        Assert.areEqual(200, RestContext.response.statusCode, responseBody());
+        npe03__Recurring_Donation__c recurringDonation = recurringDonationFromResponse();
+        Assert.areEqual('020-502-0001', recurringDonation.Sponsorship_ID__c, 'The sponsorship service built the Sponsorship ID');
+        Assert.areEqual(request.donationGuid, response().recurringUUID, 'The new response format is returned');
+        Assert.areEqual(1, [SELECT COUNT() FROM Transaction__c], 'The request is still logged');
+    }
+
+    //SFESWCSD-92 a new-format one-off sent to /InsertWSData is handled by the one-off/committed service
+    @IsTest
+    static void insertWSDataRoutesNewFormatOneOff() {
+        DonationRequest request = baseRequest(ApiConstants.DONOR_INDIVIDUAL);
+        request.donationType = ApiConstants.DONATION_ONE_OFF;
+        request.paymentType = ApiConstants.PAYMENT_ONE_TIME;
+        request.dateEstablished = Date.today();
+        prepareRestRequest('/services/apexrest/InsertWSData/', request);
+        Test.startTest();
+        InsertWSData.CreateWSTransaction();
+        Test.stopTest();
+
+        Assert.areEqual(200, RestContext.response.statusCode, responseBody());
+        Opportunity donation = donationFromResponse();
+        Assert.areEqual(request.donationId, [SELECT Donation_ID__c FROM Opportunity WHERE Id = :donation.Id].Donation_ID__c);
+    }
+
+    //SFESWCSD-92 validation errors keep their HTTP status and are written on the Transaction
+    @IsTest
+    static void insertWSDataLogsNewFormatErrors() {
+        DonationRequest request = sponsorshipRequest(ApiConstants.DONOR_INDIVIDUAL);
+        request.villageSelection = 'Unknown village';
+        prepareRestRequest('/services/apexrest/InsertWSData/', request);
+        Test.startTest();
+        InsertWSData.CreateWSTransaction();
+        Test.stopTest();
+
+        Assert.areEqual(400, RestContext.response.statusCode, responseBody());
+        Transaction__c txn = [SELECT Has_Errors__c, Errors__c FROM Transaction__c LIMIT 1];
+        Assert.isTrue(txn.Has_Errors__c, 'The error is logged on the Transaction');
+    }
+
+    //SFESWCSD-92 the old WSUtilsV2.WSV2 payload keeps the old logic
+    @IsTest
+    static void insertWSDataKeepsOldFormatOnTheOldLogic() {
+        String oldPayload = '{"TransactionDate":"20261120143320","FormType":"Sponsorship","FirstName":"A","LastName":"B",'
+            + '"Email":"a@b.com","Phone":"911761","DonationId":"02097-1","DonationGuid":"guid-1","Amount":"100.00",'
+            + '"DonationType":"Child","Preference":"Either","Frequency":"monthly"}';
+        Assert.isFalse(InsertWSData.isNewDonationRequest(oldPayload), 'Old payload is not the new format');
+        Assert.isFalse(InsertWSData.isNewDonationRequest('{invalid-json'), 'Invalid JSON stays on the old logic');
+        Assert.isTrue(
+            InsertWSData.isNewDonationRequest(JSON.serialize(sponsorshipRequest(ApiConstants.DONOR_INDIVIDUAL))),
+            'DonationRequest payload is the new format'
+        );
+    }
+
     private static DonationRequest baseRequest(String donorType) {
         DonationRequest request = new DonationRequest();
         request.formType = 'Donation';

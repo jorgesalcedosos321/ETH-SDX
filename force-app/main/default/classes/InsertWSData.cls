@@ -7,6 +7,13 @@ global class InsertWSData {
             String body = RestContext.request.requestBody.ToString().trim();
             system.debug('#### body: ' + body);
             Id transactionId = TransactionService.insertTransaction(body);
+
+            //SFESWCSD-92 a payload in the new DonationRequest format goes to the new services and gets their response
+            if (isNewDonationRequest(body)) {
+                routeToDonationServices(body, transactionId);
+                return;
+            }
+
             JSONGenerator gen = JSON.createGenerator(true);
             body = body.replace('\"Currency\"', '\"CurrencyAmount\"'); //Conversion for reserve word "Currency"
             List<npe03__Recurring_Donation__c> ltsRecurringDonation = new List<npe03__Recurring_Donation__c>();
@@ -30,20 +37,23 @@ global class InsertWSData {
                 Datetime startDatetime;
                 Date startDate;
                 String validationErrors = '';
-                String currencyValue = String.isBlank(ws.CurrencyAmount) ? 'NAD' : ws.CurrencyAmount;
+                String currencyValue = String.isBlank(ws.CurrencyAmount) ? 'ETB' : ws.CurrencyAmount;
                 
                 try {
                 	startDatetime = Utils.parseDatetime(ws.TransactionDate);    
                      startDate = startDatetime.date();
                 }catch(IllegalArgumentException ex) {
-                    validationErrors += ex.getMessage() + ' / ';
+                    validationErrors += 'Set "TransactionDate" correct value: ' + ex.getMessage() + ' / ';
                 }
                 
                 String companyName = String.isNotBlank(ws.companyName) ? string.escapeSingleQuotes(ws.companyName) : '';                
                 String donorType = ((ws.AddressType == 'company' || String.isNotBlank(companyName)) ? 'Corporate' : 'Individual');
                 Boolean isCorporate = (donorType.equalsIgnoreCase('corporate'));
                 Boolean isOneOffDonation = ws.FormType == 'One-time Donation';
-                        
+                Boolean isRecurringDonation = ws.FormType == 'Recurring Donation';    
+                Boolean isSponsorship = ws.FormType == 'Sponsorship';
+
+                
                 if (isCorporate && String.isBlank(companyName)) {
                     validationErrors += 'Company Name is missing / ';
                 }
@@ -66,6 +76,10 @@ global class InsertWSData {
                 
                 if (String.isBlank(ws.DonationId) && isOneOffDonation) {
                     validationErrors += 'Donation Id is mandatory for One Off Donations / ';
+                }
+
+                if (String.isBlank(ws.FormType) || (!ws.FormType.equalsIgnoreCase('One-time Donation') && !ws.FormType.equalsIgnoreCase('Recurring Donation') && !ws.FormType.equalsIgnoreCase('Sponsorship'))) {
+                    validationErrors += 'Form Type is mandatory. Allow values: One-time Donation, Recurring Donation, Sponsorship / ';
                 }
                 
                 if (String.isNotBlank(validationErrors)) {
@@ -223,8 +237,6 @@ global class InsertWSData {
                         if (installmentPeriod.equalsIgnoreCase('annual')) {
                             installmentPeriod = 'Yearly';
                         }
-                        Boolean isRecurringDonation = ws.FormType == 'Recurring Donation';    
-                        Boolean isSponsorship = ws.FormType == 'Sponsorship';
                         
                         system.debug('###First Transaction isOneOffDonation:' + isOneOffDonation);
                         system.debug('###First Transaction isRecurringDonation:' + isRecurringDonation);
@@ -372,7 +384,6 @@ global class InsertWSData {
                                     opp.Donation_ID__c = ws.DonationId; 
                                     opp.Donation_Type__c = ws.FormType;
                                     opp.Currency__c = currencyValue;
-                                    opp.Donation_ID__c = ws.DonationId; 
                                     if (String.isNotBlank(ws.FacerId) && String.isNotBlank(ws.FacerLocationId) && String.isBlank(ws.CampaignId)) {
                                         opp.CampaignId = getCampaignDefault();
                                     } 
@@ -527,6 +538,64 @@ global class InsertWSData {
         return null;
     }
     
+    //SFESWCSD-92 fields that only the new DonationRequest format has (the old WSUtilsV2.WSV2 payload never sends them)
+    private static final Set<String> NEW_FORMAT_KEYS = new Set<String>{
+        'personaldataconsent', 'villageselection', 'sponsorshiptype', 'sponsorshipid', 'dateestablished', 'childdatasafeguarding'
+    };
+
+    //SFESWCSD-92
+    @TestVisible
+    private static Map<String, Object> readNewDonationRequest(String body) {
+        Map<String, Object> fields = new Map<String, Object>();
+        try {
+            Object parsed = JSON.deserializeUntyped(body);
+            if (parsed instanceof Map<String, Object>) {
+                for (String key : ((Map<String, Object>) parsed).keySet()) {
+                    fields.put(key.toLowerCase(), ((Map<String, Object>) parsed).get(key));
+                }
+            }
+        } catch (Exception e) {
+            //SFESWCSD-92 not valid JSON: the old logic reports the error as before
+            return new Map<String, Object>();
+        }
+        for (String key : fields.keySet()) {
+            if (NEW_FORMAT_KEYS.contains(key)) {
+                return fields;
+            }
+        }
+        return new Map<String, Object>();
+    }
+
+    //SFESWCSD-92
+    @TestVisible
+    private static Boolean isNewDonationRequest(String body) {
+        return !readNewDonationRequest(body).isEmpty();
+    }
+
+    //SFESWCSD-92 sponsorships go to SponsorshipDonationRestService, the rest to OneOffCommittedDonationRestService;
+    //both read the same request body and write their own response
+    private static void routeToDonationServices(String body, Id transactionId) {
+        Map<String, Object> fields = readNewDonationRequest(body);
+        Boolean isSponsorship =
+            String.isNotBlank(String.valueOf(fields.get('sponsorshiptype') ?? '')) ||
+            String.isNotBlank(String.valueOf(fields.get('sponsorshipid') ?? '')) ||
+            ApiConstants.DONATION_SPONSORSHIP.equalsIgnoreCase(String.valueOf(fields.get('donationtype') ?? ''));
+
+        if (isSponsorship) {
+            SponsorshipDonationRestService.process();
+        } else {
+            OneOffCommittedDonationRestService.process();
+        }
+
+        RestResponse response = RestContext.response;
+        if (response != null && response.statusCode != null && response.statusCode != 200) {
+            TransactionService.updateTransactionErrors(
+                transactionId,
+                response.responseBody != null ? response.responseBody.toString() : 'HTTP ' + response.statusCode
+            );
+        }
+    }
+
     public static String convertSponsorship(String value) {
         if (String.isBlank(value)) 
             return null;

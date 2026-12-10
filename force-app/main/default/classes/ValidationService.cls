@@ -54,9 +54,7 @@ public inherited sharing class ValidationService {
             throw new DonationValidationException('Payment Type is required.');
         }
 
-        if (String.isBlank(request.campaignId)) {
-            throw new DonationValidationException('Campaign is required.');
-        }
+        //SFESWCSD-92 campaignId is optional: without it (or without a matching Campaign) the donation has no campaign
 
     }
 

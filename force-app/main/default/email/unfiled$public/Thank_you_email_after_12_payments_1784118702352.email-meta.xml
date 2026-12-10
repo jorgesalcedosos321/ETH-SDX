@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>CG</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Thank you email after 12 payments</name>
+    <style>none</style>
+    <subject>One year of impact—thank you!</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

@@ -187,6 +187,45 @@ private class PaymentTriggerServiceTest {
         Assert.areEqual('Declined', getStage(opp.Id), 'Written Off must decline the opportunity of a recurring donation.');
     }
 
+    //SFEUCMSD-146 The stage comes from the opportunity, a recurring donation is declined even if the payment one-off flag says otherwise
+    @isTest
+    public static void writtenOffTrue_onRecurringDonationFlaggedOneOff_declinesOpportunity() {
+        Opportunity opp = createDonationOpp('Donor Donation 2026-11-05');
+        npe01__OppPayment__c oldPayment = storePayment(opp.Id, false, false, 'Pending', null);
+        Map<String, Object> fields = (Map<String, Object>) JSON.deserializeUntyped(JSON.serialize(oldPayment));
+        fields.put('is_OneOff_Donation__c', true);
+        fields.put('npe01__Written_Off__c', true);
+        npe01__OppPayment__c newPayment = (npe01__OppPayment__c) JSON.deserialize(JSON.serialize(fields), npe01__OppPayment__c.class);
+
+        Test.startTest();
+        new PaymentTriggerHandler_TDTM().run(new List<npe01__OppPayment__c>{ newPayment }, new List<npe01__OppPayment__c>{ oldPayment }, npsp.TDTM_Runnable.Action.BeforeUpdate, npe01__OppPayment__c.SObjectType.getDescribe());
+        UPDATE new npe01__OppPayment__c(Id = newPayment.Id, status__c = newPayment.status__c, npe01__Written_Off__c = newPayment.npe01__Written_Off__c, npe01__Paid__c = newPayment.npe01__Paid__c, npe01__Payment_Date__c = newPayment.npe01__Payment_Date__c);
+        Test.stopTest();
+
+        Assert.areEqual('Failed', newPayment.status__c, 'Written Off must set the payment status to Failed.');
+        Assert.areEqual('Declined', getStage(opp.Id), 'A recurring donation opportunity must be Declined, not Closed Lost.');
+    }
+
+    //SFEUCMSD-146 A one-off donation without recurring donation is Closed Lost when its payment is written off
+    @isTest
+    public static void writtenOffTrue_onOneOffDonation_closesOpportunityLost() {
+        Opportunity opp = createDonationOpp('One-off Donation 2026-11-05');
+        opp.npe03__Recurring_Donation__c = null;
+        opp.Donation_Type__c = null;
+        opp.npsp__Recurring_Donation_Installment_Number__c = null;
+        UPDATE opp;
+        npe01__OppPayment__c oldPayment = storePayment(opp.Id, false, false, 'Pending', null);
+        npe01__OppPayment__c newPayment = oldPayment.clone(true, false, false, false);
+        newPayment.npe01__Written_Off__c = true;
+
+        Test.startTest();
+        runHandler(npsp.TDTM_Runnable.Action.BeforeUpdate, oldPayment, newPayment);
+        Test.stopTest();
+
+        Assert.areEqual('Failed', newPayment.status__c, 'Written Off must set the payment status to Failed.');
+        Assert.areEqual('Closed Lost', getStage(opp.Id), 'A one-off donation must be Closed Lost.');
+    }
+
     //SFEUCMSD-146
     @isTest
     public static void writtenOffTrue_onPaidPayment_deactivatesPaidAndDeclinesOpportunity() {

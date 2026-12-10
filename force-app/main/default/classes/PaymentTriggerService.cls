@@ -312,10 +312,8 @@ public class PaymentTriggerService implements IPaymentTriggerService {
                 newRecord.npe01__Payment_Date__c = null;
                 newRecord.status__c = 'Failed';
                 oppWrittenOffOnlyIds.add(newRecord.npe01__Opportunity__c);
-                if (newRecord.is_OneOff_Donation__c)
-                    oppClosedLostIds.add(newRecord.npe01__Opportunity__c);
-                else
-                    oppFailedIds.add(newRecord.npe01__Opportunity__c);
+                //SFEUCMSD-146 Declined or Closed Lost is decided after the loop from the opportunity, not from is_OneOff_Donation__c
+                oppFailedIds.add(newRecord.npe01__Opportunity__c);
             } else if (newRecord.status__c == 'Paid') {
                 if (oldRecords == null || newRecord.status__c <> oldRecords.get(newRecord.Id).status__c || isPaidChangedToTrue) { //SFEUCMSD-134
                 	newRecord.npe01__Paid__c = true;
@@ -338,11 +336,8 @@ public class PaymentTriggerService implements IPaymentTriggerService {
                     //SFEUCMSD-146 Written Off ticked in the same save is kept
                     newRecord.npe01__Written_Off__c = isWrittenOffChangedToTrue || newRecord.Failed_Payment_Attempts__c == null || newRecord.Failed_Payment_Attempts__c >= 3;
 
-                    System.debug('checkPaidOption newRecord.is_OneOff_Donation__c: ' + newRecord.is_OneOff_Donation__c);
-                    if (newRecord.is_OneOff_Donation__c)
-                    	oppClosedLostIds.add(newRecord.npe01__Opportunity__c);
-                    else
-                        oppFailedIds.add(newRecord.npe01__Opportunity__c);
+                    //SFEUCMSD-146 Declined or Closed Lost is decided after the loop from the opportunity, not from is_OneOff_Donation__c
+                    oppFailedIds.add(newRecord.npe01__Opportunity__c);
                 }
             }
             System.debug('checkPaidOption oppFailedIds: ' + oppFailedIds);
@@ -360,6 +355,8 @@ public class PaymentTriggerService implements IPaymentTriggerService {
         Set<Id> alreadyLostOpportunityIds = getAlreadyLostOpportunities(oppWrittenOffOnlyIds);
         oppFailedIds.removeAll(alreadyLostOpportunityIds);
         oppClosedLostIds.removeAll(alreadyLostOpportunityIds);
+        //SFEUCMSD-146 A failed opportunity of a recurring donation is Declined, a one-off donation without recurring donation is Closed Lost
+        splitFailedOpportunities(oppFailedIds, oppClosedLostIds);
 
         //SFESWCSD-113
         Map<String, Set<Id>> opportunityIdsByStatus = new Map<String, Set<Id>>();
@@ -379,6 +376,19 @@ public class PaymentTriggerService implements IPaymentTriggerService {
             opportunityIdsByStatus.put('Closed Lost', oppClosedLostIds);
         }
         scheduleOpportunityStatusUpdates(opportunityIdsByStatus, System.isBatch() || System.isFuture());
+    }
+
+    //SFEUCMSD-146 Leaves in declinedIds only the recurring donation opportunities and moves the one-off ones without recurring donation to closedLostIds
+    private static void splitFailedOpportunities(Set<Id> declinedIds, Set<Id> closedLostIds) {
+        if (declinedIds.isEmpty()) {
+            return;
+        }
+        for (Opportunity opp : [SELECT Id, npe03__Recurring_Donation__c FROM Opportunity WHERE Id IN :declinedIds]) {
+            if (opp.npe03__Recurring_Donation__c == null) {
+                declinedIds.remove(opp.Id);
+                closedLostIds.add(opp.Id);
+            }
+        }
     }
 
     //SFESWCSD-113 Database.executeBatch cannot be called from a batch or future method, so a queueable job (or a direct update when no job can be queued) is used there

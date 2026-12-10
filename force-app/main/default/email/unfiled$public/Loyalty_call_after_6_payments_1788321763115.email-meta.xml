@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>CG</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Loyalty call after 6 payments </name>
+    <style>none</style>
+    <subject>Six months of creating brighter futures together</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

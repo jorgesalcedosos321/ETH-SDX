@@ -48,9 +48,10 @@ private class ValidationServiceTest {
         request.paymentType = null;
         assertValidationError(request, 'Payment Type is required.');
 
+        //SFESWCSD-92 campaignId is optional
         request = validRequest();
         request.campaignId = null;
-        assertValidationError(request, 'Campaign is required.');
+        ValidationService.validate(request);
 
         request = validRequest();
         request.paymentType = null;
