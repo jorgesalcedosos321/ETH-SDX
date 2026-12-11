@@ -81,6 +81,14 @@ global class InsertWSData {
                 if (String.isBlank(ws.FormType) || (!ws.FormType.equalsIgnoreCase('One-time Donation') && !ws.FormType.equalsIgnoreCase('Recurring Donation') && !ws.FormType.equalsIgnoreCase('Sponsorship'))) {
                     validationErrors += 'Form Type is mandatory. Allow values: One-time Donation, Recurring Donation, Sponsorship / ';
                 }
+
+                //SFEUCMSD-152 PENDING = 1st transaction (donor + donation, payment stays pending), HANDLED = 2nd transaction (payment closed as paid)
+                String paymentStatus = String.isBlank(ws.PaymentStatus) ? '' : ws.PaymentStatus.trim().toUpperCase();
+                Boolean isPendingStatus = paymentStatus == ApiConstants.WS_PAYMENT_STATUS_PENDING;
+                Boolean isHandledStatus = paymentStatus == ApiConstants.WS_PAYMENT_STATUS_HANDLED;
+                if (isHandledStatus && String.isBlank(ws.DonationId)) {
+                    validationErrors += 'Donation Id is mandatory when PaymentStatus is HANDLED / ';
+                }
                 
                 if (String.isNotBlank(validationErrors)) {
                     //gen = Utils.setJSONGenerator(gen, false, validationErrors, '', '', '');
@@ -96,7 +104,10 @@ global class InsertWSData {
                 phoneStr = ws.PhoneArea+phoneStr;                
                 phoneStr = string.escapeSingleQuotes(phoneStr);
                     
-                if (String.isBlank(paymentType)) { //First Transaction
+                //SFEUCMSD-152 PaymentStatus decides the stage; payloads without PENDING/HANDLED keep the old rule (no PaymentType = 1st transaction)
+                Boolean isFirstTransaction = isPendingStatus || (!isHandledStatus && String.isBlank(paymentType));
+
+                if (isFirstTransaction) { //First Transaction
                     System.debug('###First Transaction');
                     List<Contact> searchListPhone = new List<Contact>();
                     //searchListPhone = [SELECT Id, Phone, Email FROM Contact WHERE Phone =: phoneStr];
@@ -248,6 +259,9 @@ global class InsertWSData {
                                 rd.npsp__Day_of_Month__c = Utils.lastDayOfMonth();
                                 rd.Sponsorship_Category__c = convertSponsorship(ws.Preference);
                                 rd.Sponsorship_Type__c = ws.DonationType;
+                                if (isSponsorship) {
+                                    setSponsorshipFields(rd, ws, isCorporate ? idAccount : idContact, isCorporate); //SFEUCMSD-152
+                                }
                                 rd.Donation_ID__c = ws.DonationId;
                                 //rd.transaction_ID__c = ws.ReferenceId;
                                 if (isRecurringDonation) {
@@ -437,12 +451,30 @@ global class InsertWSData {
                     List<npe03__Recurring_Donation__c> rdToUpdate = new List<npe03__Recurring_Donation__c>();
                     
                     system.debug('###Second Transaction oppPayments:' + oppPayments);    
+                    //SFEUCMSD-152 close the earliest payment that is still pending, never one already paid or written off
+                    Boolean allPaymentsClosed = !oppPayments.isEmpty();
+                    for (npe01__OppPayment__c payment : oppPayments) {
+                        if (!payment.npe01__Paid__c && !payment.npe01__Written_Off__c) {
+                            oppPayments = new List<npe01__OppPayment__c>{ payment };
+                            allPaymentsClosed = false;
+                            break;
+                        }
+                    }
+
+                    if (allPaymentsClosed && isHandledStatus && String.isNotBlank(ws.DonationId)) {
+                        //SFEUCMSD-152 a repeated HANDLED call changes nothing and creates nothing
+                        gen = Utils.setJSONGeneratorSimple(gen, true, 'DonationID:"' + ws.DonationId + '" was already paid.');
+                        RestContext.response.responseBody = Blob.valueOf(gen.getAsString());
+                        return;
+                    }
+
                     if (!oppPayments.isEmpty() && String.isNotBlank(ws.DonationId)) {
                         if (String.isNotBlank(ws.ReferenceId)) {
                             rdToUpdate = [SELECT Id, Transaction_ID__c FROM npe03__Recurring_Donation__c WHERE Id =: oppPayments[0].npe01__Opportunity__r.npe03__Recurring_Donation__c];
                         }
                         
-                        if(paymentType == 'Credit Card') {
+                        //SFEUCMSD-152 the HANDLED payload sends PaymentType "Credit Card" without card details
+                        if(paymentType == 'Credit Card' && String.isNotBlank(ws.CreditCardNumber)) {
                             oppPayments[0].npsp__Card_Expiration_Month__c = getYear(ws.CreditCardExpiry);
                             oppPayments[0].npsp__Card_Expiration_Year__c = getMonth(ws.CreditCardExpiry);
                             oppPayments[0].npsp__Card_Last_4__c = getLast4Digits(ws.CreditCardNumber);
@@ -460,6 +492,7 @@ global class InsertWSData {
                         oppPayments[0].npe01__Payment_Date__c =  system.now().date();
                         oppPayments[0].npe01__Paid__c = true;
                         oppPayments[0].npe01__Written_Off__c = false;
+                        oppPayments[0].Status__c = 'Paid'; //SFEUCMSD-152
                         oppPayments[0].npe01__Scheduled_Date__c = startDatetime.date();
                         
                         //Opportunity opp = new Opportunity();
@@ -497,21 +530,21 @@ global class InsertWSData {
     }
     
     public static String getYear(String dateCardExpiration) {
-        if (dateCardExpiration.length() == 6) {
+        if (dateCardExpiration != null && dateCardExpiration.length() == 6) {
             return dateCardExpiration.substring(2, 4);
         }
         return '';
     }
     
     public static String getMonth(String dateCardExpiration) {
-        if (dateCardExpiration.length() == 6) {
+        if (dateCardExpiration != null && dateCardExpiration.length() == 6) {
             return dateCardExpiration.substring(0, 2);
         }
         return '';
     }    
     
     public static String getLast4Digits(String dateCardNumber){
-        if (dateCardNumber.length() > 4) {
+        if (dateCardNumber != null && dateCardNumber.length() > 4) {
             return dateCardNumber.right(4);
         }
         return '';
@@ -558,6 +591,10 @@ global class InsertWSData {
             //SFESWCSD-92 not valid JSON: the old logic reports the error as before
             return new Map<String, Object>();
         }
+        //SFEUCMSD-152 TransactionDate only exists in the old WSUtilsV2.WSV2 payload, which may now also send VillageSelection / SponsorshipType
+        if (fields.containsKey('transactiondate')) {
+            return new Map<String, Object>();
+        }
         for (String key : fields.keySet()) {
             if (NEW_FORMAT_KEYS.contains(key)) {
                 return fields;
@@ -593,6 +630,45 @@ global class InsertWSData {
                 transactionId,
                 response.responseBody != null ? response.responseBody.toString() : 'HTTP ' + response.statusCode
             );
+        }
+    }
+
+    //SFEUCMSD-152 dependent picklists of npe03__Recurring_Donation__c for Donation Type "Sponsorship"
+    private static final Map<String, Set<String>> SPONSORSHIP_CATEGORIES_BY_TYPE = new Map<String, Set<String>>{
+        'Child' => new Set<String>{ 'Boy', 'Girl', 'Either' },
+        'Family' => new Set<String>{ 'Family of 4', 'Family of 6', 'Other' },
+        'Education' => new Set<String>{ 'School Fees', 'Uniform', 'Stationary', 'Transport' }
+    };
+
+    //SFEUCMSD-152 optional sponsorship fields: a value the picklist does not have is left out instead of failing the donation,
+    //the Sponsorship ID (020-<village code>-<sequence>) is generated as in the SFESWCSD-92 sponsorship integration when the village is known
+    @TestVisible
+    private static void setSponsorshipFields(npe03__Recurring_Donation__c rd, WSUtilsV2.WSV2 ws, Id donorId, Boolean isCorporate) {
+        String objectName = 'npe03__Recurring_Donation__c';
+        if (String.isNotBlank(ws.SponsorshipType) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Type__c', ws.SponsorshipType)) {
+            rd.Sponsorship_Type__c = ws.SponsorshipType;
+        }
+        String village = String.isNotBlank(ws.VillageSelection) && ws.VillageSelection.trim().equalsIgnoreCase('Mekelle') ? 'Makalle' : ws.VillageSelection;
+        if (String.isNotBlank(village) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Location__c', village.trim())) {
+            rd.Sponsorship_Location__c = village.trim();
+        }
+        if (String.isNotBlank(ws.Age) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Age_Preference__c', ws.Age)) {
+            rd.Sponsorship_Age_Preference__c = ws.Age;
+        }
+        if (String.isNotBlank(ws.Gender) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Preference__c', ws.Gender)) {
+            rd.Sponsorship_Preference__c = ws.Gender;
+        }
+        //SFEUCMSD-152 Sponsorship Type depends on Donation Type and Category on Sponsorship Type (restricted dependent picklists):
+        //a value outside its controlling value would fail the whole donation, so it is left blank instead
+        if (rd.Sponsorship_Type__c != null && !SPONSORSHIP_CATEGORIES_BY_TYPE.containsKey(rd.Sponsorship_Type__c)) {
+            rd.Sponsorship_Type__c = null;
+        }
+        if (rd.Sponsorship_Category__c != null &&
+            (rd.Sponsorship_Type__c == null || !SPONSORSHIP_CATEGORIES_BY_TYPE.get(rd.Sponsorship_Type__c).contains(rd.Sponsorship_Category__c))) {
+            rd.Sponsorship_Category__c = null;
+        }
+        if (donorId != null && RecurringDonationService.isSupportedVillage(ws.VillageSelection)) {
+            rd.Sponsorship_ID__c = RecurringDonationService.generateSponsorshipId(ws.VillageSelection, donorId, isCorporate);
         }
     }
 

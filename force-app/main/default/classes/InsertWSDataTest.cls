@@ -1052,4 +1052,172 @@ private with sharing class InsertWSDataTest {
 
         InsertWSData.CreateWSTransaction();
     }
+
+    //SFEUCMSD-152 payload of the ticket: both calls send PaymentType "Credit Card", PaymentStatus says which stage it is
+    private static String buildPaymentStatusPayload(String paymentStatus, String donationId) {
+        Map<String, Object> payload = new Map<String, Object>{
+            'TransactionDate' => '20261130100533',
+            'FormType' => 'Recurring Donation',
+            'Salutation' => 'Mr',
+            'FirstName' => 'Test',
+            'LastName' => 'User152',
+            'CompanyName' => '',
+            'AddressLine1' => '242223 fddfdf',
+            'Zip' => '00100',
+            'City' => 'Nairobi',
+            'Region' => 'Region1',
+            'Country' => 'KE',
+            'Email' => 'tester152@gmail.com',
+            'Phone' => '5452545',
+            'PhoneArea' => '+251',
+            'AddressType' => 'personal',
+            'CampaignId' => 'I04',
+            'Source' => 'Web',
+            'PaymentMethod' => 'Online',
+            'DonationId' => donationId,
+            'DonationGuid' => 'ca6d64a9-d3f7-425d-aeae-5ef9474d8829',
+            'Amount' => '1.00',
+            'Frequency' => 'monthly',
+            'PaymentType' => 'Credit Card',
+            'PaymentStatus' => paymentStatus,
+            'Currency' => 'ETB'
+        };
+        if (paymentStatus == 'HANDLED') {
+            payload.put('ReferenceId', donationId);
+        } else {
+            //in tests NPSP runs with default (legacy) RD settings and rebuilds open installments when the RD is updated;
+            //a TransactionId on the 1st call means the HANDLED call does not need to update the RD
+            payload.put('TransactionId', donationId);
+        }
+        return JSON.serialize(payload);
+    }
+
+    private static String postInsertWSData(String body) {
+        RestRequest req = new RestRequest();
+        req.requestURI = '/services/apexrest/InsertWSData';
+        req.httpMethod = 'POST';
+        req.addHeader('Content-Type', 'application/json');
+        req.requestBody = Blob.valueOf(body);
+        RestContext.request = req;
+        RestContext.response = new RestResponse();
+        InsertWSData.CreateWSTransaction();
+        return RestContext.response.responseBody.toString();
+    }
+
+    //SFEUCMSD-152 PENDING creates donor and donation with the payment still pending, HANDLED closes that same payment as paid
+    @isTest
+    static void pendingThenHandledClosesTheSamePayment() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        String donationId = '02097-8493481457';
+
+        Test.startTest();
+        String pendingResponse = postInsertWSData(buildPaymentStatusPayload('PENDING', donationId));
+        Test.stopTest();
+
+        Assert.isTrue(pendingResponse.contains('was created'), 'PENDING should register the donation: ' + pendingResponse);
+        List<npe03__Recurring_Donation__c> rds = [SELECT Id, npe03__Contact__c FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = :donationId];
+        Assert.areEqual(1, rds.size(), 'PENDING should create one recurring donation');
+        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE npe01__HomeEmail__c = 'tester152@gmail.com'], 'PENDING should create the donor');
+
+        List<npe01__OppPayment__c> payments = [
+            SELECT Id, npe01__Paid__c, npe01__Written_Off__c, npe01__Opportunity__c
+            FROM npe01__OppPayment__c
+            WHERE npe01__Opportunity__r.npe03__Recurring_Donation__c = :rds[0].Id
+            ORDER BY npe01__Scheduled_Date__c
+        ];
+        Assert.isFalse(payments.isEmpty(), 'The donation should have a payment');
+        Assert.isFalse(payments[0].npe01__Paid__c, 'PENDING must leave the payment unpaid');
+
+        String handledResponse = postInsertWSData(buildPaymentStatusPayload('HANDLED', donationId));
+
+        Assert.isTrue(handledResponse.contains('was paid'), 'HANDLED should pay the donation: ' + handledResponse);
+        List<npe01__OppPayment__c> afterHandled = [
+            SELECT Id, npe01__Paid__c, Status__c, Transaction_Ref__c
+            FROM npe01__OppPayment__c
+            WHERE npe01__Opportunity__r.npe03__Recurring_Donation__c = :rds[0].Id
+            ORDER BY npe01__Scheduled_Date__c
+        ];
+        Assert.isFalse(afterHandled.isEmpty(), 'The donation should still have its payment');
+        npe01__OppPayment__c paid = afterHandled[0];
+        Assert.isTrue(paid.npe01__Paid__c, 'HANDLED should mark the pending payment as paid: ' + afterHandled);
+        Assert.areEqual('Paid', paid.Status__c, 'HANDLED should set the payment status to Paid');
+        Assert.areEqual(donationId, paid.Transaction_Ref__c, 'HANDLED should store the ReferenceId');
+        Assert.areEqual(1, [SELECT COUNT() FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = :donationId], 'HANDLED must not create another donation');
+        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE npe01__HomeEmail__c = 'tester152@gmail.com'], 'HANDLED must not create another donor');
+
+        String repeatedResponse = postInsertWSData(buildPaymentStatusPayload('HANDLED', donationId));
+        Assert.isTrue(repeatedResponse.contains('was already paid'), 'A repeated HANDLED should change nothing: ' + repeatedResponse);
+    }
+
+    //SFEUCMSD-152 HANDLED without DonationId cannot be linked to the first transaction
+    @isTest
+    static void handledWithoutDonationIdIsRejected() {
+        String response = postInsertWSData(buildPaymentStatusPayload('HANDLED', ''));
+        Assert.isTrue(response.contains('Donation Id is mandatory when PaymentStatus is HANDLED'), response);
+    }
+
+    //SFEUCMSD-152 sponsorship sent in the flat payload with PENDING: the new optional fields fill the RD and the Sponsorship ID is generated
+    @isTest
+    static void sponsorshipPendingFillsSponsorshipFields() {
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', 'SP152-0001'));
+        payload.put('FormType', 'Sponsorship');
+        payload.put('SponsorshipType', 'Education');
+        payload.put('Preference', 'SchoolFees');
+        payload.put('VillageSelection', 'Mekelle');
+        payload.put('Age', '8 - 11 yrs');
+        payload.put('Gender', 'Girl');
+
+        Test.startTest();
+        String response = postInsertWSData(JSON.serialize(payload));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        npe03__Recurring_Donation__c rd = [
+            SELECT Sponsorship_Type__c, Sponsorship_Category__c, Sponsorship_Location__c, Sponsorship_Age_Preference__c,
+                Sponsorship_Preference__c, Sponsorship_ID__c, Donation_Type__c
+            FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = 'SP152-0001'
+        ];
+        Assert.areEqual('Sponsorship', rd.Donation_Type__c);
+        Assert.areEqual('Education', rd.Sponsorship_Type__c);
+        Assert.areEqual('School Fees', rd.Sponsorship_Category__c, 'Preference keeps filling the category');
+        Assert.areEqual('Makalle', rd.Sponsorship_Location__c);
+        Assert.areEqual('8 - 11 yrs', rd.Sponsorship_Age_Preference__c);
+        Assert.areEqual('Girl', rd.Sponsorship_Preference__c);
+        Assert.areEqual('020-524-0001', rd.Sponsorship_ID__c);
+    }
+
+    //SFEUCMSD-152 sponsorship fields are optional: unknown values are left out and the donation is still registered
+    @isTest
+    static void sponsorshipWithUnknownValuesIsStillRegistered() {
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', 'SP152-0002'));
+        payload.put('FormType', 'Sponsorship');
+        payload.put('VillageSelection', 'Atlantis');
+        payload.put('Age', '99 yrs');
+        payload.put('Gender', 'Unknown');
+        payload.put('SponsorshipType', 'Child');
+        payload.put('Preference', 'SchoolFees');
+
+        Test.startTest();
+        String response = postInsertWSData(JSON.serialize(payload));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        npe03__Recurring_Donation__c rd = [
+            SELECT Sponsorship_Type__c, Sponsorship_Category__c, Sponsorship_Location__c, Sponsorship_Age_Preference__c, Sponsorship_Preference__c, Sponsorship_ID__c
+            FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = 'SP152-0002'
+        ];
+        Assert.areEqual('Child', rd.Sponsorship_Type__c);
+        Assert.isNull(rd.Sponsorship_Category__c, 'School Fees is not a Child category');
+        Assert.isNull(rd.Sponsorship_Location__c);
+        Assert.isNull(rd.Sponsorship_Age_Preference__c);
+        Assert.isNull(rd.Sponsorship_Preference__c);
+        Assert.isNull(rd.Sponsorship_ID__c, 'No Sponsorship ID without a known village');
+    }
+
+    //SFEUCMSD-152 a HANDLED call for a DonationId Salesforce does not know is reported back
+    @isTest
+    static void handledForUnknownDonationReturnsError() {
+        String response = postInsertWSData(buildPaymentStatusPayload('HANDLED', 'NOT-EXISTING-152'));
+        Assert.isTrue(response.contains('Payment by Donation Id does not exists'), response);
+    }
 }

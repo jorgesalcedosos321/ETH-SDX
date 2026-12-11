@@ -263,6 +263,11 @@ private class KenticoDonationRestServiceTest {
             + '"DonationType":"Child","Preference":"Either","Frequency":"monthly"}';
         Assert.isFalse(InsertWSData.isNewDonationRequest(oldPayload), 'Old payload is not the new format');
         Assert.isFalse(InsertWSData.isNewDonationRequest('{invalid-json'), 'Invalid JSON stays on the old logic');
+        //SFEUCMSD-152 old payload with the sponsorship fields it can now send stays on the old logic
+        Assert.isFalse(
+            InsertWSData.isNewDonationRequest(oldPayload.replace('}', ',"VillageSelection":"Addis Ababa","SponsorshipType":"Child"}')),
+            'Old payload with sponsorship fields is not the new format'
+        );
         Assert.isTrue(
             InsertWSData.isNewDonationRequest(JSON.serialize(sponsorshipRequest(ApiConstants.DONOR_INDIVIDUAL))),
             'DonationRequest payload is the new format'

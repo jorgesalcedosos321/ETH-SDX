@@ -61,6 +61,10 @@ public class ApiConstants {
     public static final String STATUS_FAILED  = 'Failed';
     public static final String STATUS_CANCELLED = 'Cancelled';
 
+    //SFEUCMSD-152 PaymentStatus of the InsertWSData payloads: PENDING = 1st transaction, HANDLED = 2nd transaction
+    public static final String WS_PAYMENT_STATUS_PENDING = 'PENDING';
+    public static final String WS_PAYMENT_STATUS_HANDLED = 'HANDLED';
+
     // ---------------------------------------------------------------------
     // Opportunity Stages
     // ---------------------------------------------------------------------

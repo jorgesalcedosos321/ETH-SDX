@@ -331,14 +331,34 @@ public class RecurringDonationService implements IRecurringDonationService {
         return opportunities[0];
     }
 
+    private static final Map<String, String> VILLAGE_CODES = new Map<String, String>{
+        'addis ababa' => '502',
+        'bahir dar' => '515',
+        'gode' => '531',
+        'harar' => '518',
+        'hawassa' => '509',
+        'jimma' => '561',
+        'mekelle' => '524',
+        'makalle' => '524'
+    };
+
     private static String generateSponsorshipId(
         DonationRequest request,
         Id donorId
     ) {
-        String villageCode = getVillageCode(request.villageSelection);
+        return generateSponsorshipId(request.villageSelection, donorId, isCorporateDonor(request));
+    }
+
+    //SFEUCMSD-152 shared with the InsertWSData sponsorship payload: 020-<village code>-<donor's sponsorship sequence>
+    public static String generateSponsorshipId(
+        String villageSelection,
+        Id donorId,
+        Boolean isCorporate
+    ) {
+        String villageCode = getVillageCode(villageSelection);
         Integer sponsorshipCount;
 
-        if (isCorporateDonor(request)) {
+        if (isCorporate) {
             Account lockedAccount = [
                 SELECT Id FROM Account WHERE Id = :donorId FOR UPDATE
             ];
@@ -368,17 +388,13 @@ public class RecurringDonationService implements IRecurringDonationService {
         return '020-' + villageCode + '-' + sequence;
     }
 
+    //SFEUCMSD-152 true when the village has a code, i.e. a Sponsorship ID can be generated for it
+    public static Boolean isSupportedVillage(String sponsorshipLocation) {
+        return String.isNotBlank(sponsorshipLocation) && VILLAGE_CODES.containsKey(sponsorshipLocation.trim().toLowerCase());
+    }
+
     private static String getVillageCode(String sponsorshipLocation) {
-        Map<String, String> villageCodes = new Map<String, String>{
-            'addis ababa' => '502',
-            'bahir dar' => '515',
-            'gode' => '531',
-            'harar' => '518',
-            'hawassa' => '509',
-            'jimma' => '561',
-            'mekelle' => '524',
-            'makalle' => '524'
-        };
+        Map<String, String> villageCodes = VILLAGE_CODES;
         String normalizedLocation = String.isBlank(sponsorshipLocation)
             ? null
             : sponsorshipLocation.trim().toLowerCase();

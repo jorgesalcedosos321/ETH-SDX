@@ -39,5 +39,14 @@ public class WSUtilsV2 {
         public String CreditCardExpiry;
         public String CreditCardType;        
         public String PaymentStatus;    
+        //SFEUCMSD-152 new fields of the PENDING / HANDLED payloads
+        public String DonationGuid;
+        public String PaymentMethod;
+        public String Source;
+        //SFEUCMSD-152 sponsorship fields, all optional (Preference keeps filling Sponsorship Category)
+        public String SponsorshipType;
+        public String VillageSelection;
+        public String Age;
+        public String Gender;
  	}
 }
