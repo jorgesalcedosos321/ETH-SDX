@@ -4,6 +4,7 @@
 //SFESWCSD-92
 public class ApiConstants {
 
+    @TestVisible //SFEUCMSD-152 lets a test cover the constructor (the only executable line of this class)
     private ApiConstants() {}
 
     public static final String DONATION_TYPE_SPONSORSHIP = 'Sponsorship';
