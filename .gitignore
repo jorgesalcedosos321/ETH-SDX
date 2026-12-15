@@ -46,3 +46,9 @@ $RECYCLE.BIN/
 **/__pycache__/
 **/.venv/
 **/venv/
+
+# Sensitive working files: donor personal data and credentials (never commit, repo is public)
+outputs/Local Sponsorship Data*.xlsx
+outputs/Ticket151_*
+outputs/REST SERVICE CONNECTION IN SALESFORCE V1.7 MARINA.docx
+outputs/REST SERVICE CONNECTION IN SALESFORCE V1.8 JLSK.docx
