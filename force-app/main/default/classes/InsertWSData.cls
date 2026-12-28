@@ -198,7 +198,9 @@ global class InsertWSData {
                         
                         if (ca == NULL) {
                             ca = manageAccount(ca, c, ws, companyName);    
-                        } 
+                        } else {
+                            fillAccountSourceAndAddress(ca, ws); //SFEUCMSD-164 saved by the UPSERT below
+                        }
                         ca.npe01__One2OneContact__c = idContact;                
                         UPSERT ca;
                         idAccount = ca.Id;
@@ -585,7 +587,7 @@ global class InsertWSData {
     
     public static Account getAccountByCompanyName(String companyName) {
         if (String.isNotBlank(companyName)) {
-            List<Account> accounts = [SELECT Id, Name, npe01__One2OneContact__c, Phone, accountSource,Email__c,BillingStreet, Type, RecordTypeId  FROM Account WHERE Name =: companyName];
+            List<Account> accounts = [SELECT Id, Name, npe01__One2OneContact__c, Phone, accountSource,Email__c,BillingStreet, BillingCity, BillingPostalCode, BillingCountry, Type, RecordTypeId  FROM Account WHERE Name =: companyName]; //SFEUCMSD-164 billing address fields added
             if (!accounts.isEmpty()) {
                 return accounts[0];
             }
@@ -707,6 +709,42 @@ global class InsertWSData {
         return value;
     }
     
+    //SFEUCMSD-164 Account Source and Billing address from the payload. Only empty fields are filled, and the address is
+    //skipped when the account already has a different one, so that two addresses are never mixed
+    private static void fillAccountSourceAndAddress(Account acc, WSUtilsV2.WSV2 ws) {
+        if (String.isBlank(acc.AccountSource)) {
+            String source = Utils.getMatchingPicklistValue('Account', 'AccountSource', ws.Source);
+            if (String.isNotBlank(source)) {
+                acc.AccountSource = source;
+            }
+        }
+
+        Boolean isSameAddress = isBlankOrEqual(acc.BillingStreet, ws.AddressLine1)
+            && isBlankOrEqual(acc.BillingCity, ws.City)
+            && isBlankOrEqual(acc.BillingPostalCode, ws.Zip)
+            && isBlankOrEqual(acc.BillingCountry, ws.Country);
+        if (!isSameAddress) {
+            return;
+        }
+        if (String.isBlank(acc.BillingStreet) && String.isNotBlank(ws.AddressLine1)) {
+            acc.BillingStreet = ws.AddressLine1;
+        }
+        if (String.isBlank(acc.BillingCity) && String.isNotBlank(ws.City)) {
+            acc.BillingCity = ws.City;
+        }
+        if (String.isBlank(acc.BillingPostalCode) && String.isNotBlank(ws.Zip)) {
+            acc.BillingPostalCode = ws.Zip.trim().left(20); //20 = field length; a long zip must not block the donation
+        }
+        if (String.isBlank(acc.BillingCountry) && String.isNotBlank(ws.Country)) {
+            acc.BillingCountry = ws.Country;
+        }
+    }
+
+    //SFEUCMSD-164
+    private static Boolean isBlankOrEqual(String currentValue, String newValue) {
+        return String.isBlank(currentValue) || (newValue != null && currentValue.trim().equalsIgnoreCase(newValue.trim()));
+    }
+
     public static Account manageAccount(Account currentAccount, Contact currentContact, WSUtilsV2.WSV2 ws, String companyName) {
         String typeName = '';
         String recordTypeId = Schema.SObjectType.Account.getRecordTypeInfosByName().get('Household Account').getRecordTypeId();
@@ -729,6 +767,7 @@ global class InsertWSData {
             if (!String.isBlank(ws.AddressLine1)) {
                 currentAccount.BillingStreet = ws.AddressLine1;
             }
+            fillAccountSourceAndAddress(currentAccount, ws); //SFEUCMSD-164
             System.debug('insert currentAccount:' + typeName + currentAccount);
             insert currentAccount;
         } else if (currentAccount != null){

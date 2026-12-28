@@ -1104,6 +1104,78 @@ private with sharing class InsertWSDataTest {
         return RestContext.response.responseBody.toString();
     }
 
+    //SFEUCMSD-164 Corporate payload of the ticket (company "Health Aid")
+    private static String buildCorporatePayload(String donationId) {
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', donationId));
+        payload.putAll(new Map<String, Object>{
+            'FirstName' => 'Corporate',
+            'LastName' => 'monthly',
+            'CompanyName' => 'Health Aid',
+            'AddressType' => 'company',
+            'AddressLine1' => 'makidq',
+            'Zip' => '55975',
+            'City' => '4584',
+            'Country' => 'DJ'
+        });
+        return JSON.serialize(payload);
+    }
+
+    //SFEUCMSD-164
+    private static Account getHealthAid() {
+        return [SELECT AccountSource, BillingStreet, BillingCity, BillingPostalCode, BillingCountry FROM Account WHERE Name = 'Health Aid'];
+    }
+
+    //SFEUCMSD-164 A new corporate account gets the Source and the whole billing address
+    @isTest
+    static void corporatePendingFillsSourceAndAddressOfNewAccount() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+
+        Test.startTest();
+        String response = postInsertWSData(buildCorporatePayload('02097-8513516139'));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), 'PENDING should register the donation: ' + response);
+        Account acc = getHealthAid();
+        Assert.areEqual('Web', acc.AccountSource, 'Source must be stored in Account Source');
+        Assert.areEqual('makidq', acc.BillingStreet, 'AddressLine1 must be stored in Billing Street');
+        Assert.areEqual('4584', acc.BillingCity, 'City must be stored in Billing City');
+        Assert.areEqual('55975', acc.BillingPostalCode, 'Zip must be stored in Billing Zip/Postal Code');
+        Assert.areEqual('DJ', acc.BillingCountry, 'Country must be stored in Billing Country');
+    }
+
+    //SFEUCMSD-164 An existing account with the same street (state of the ticket's test account) gets its empty fields filled
+    @isTest
+    static void corporatePendingCompletesExistingAccount() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        insert new Account(Name = 'Health Aid', BillingStreet = 'makidq');
+
+        Test.startTest();
+        postInsertWSData(buildCorporatePayload('02097-8513516140'));
+        Test.stopTest();
+
+        Account acc = getHealthAid();
+        Assert.areEqual('Web', acc.AccountSource, 'An empty Account Source must be filled');
+        Assert.areEqual('4584', acc.BillingCity, 'An empty Billing City must be filled');
+        Assert.areEqual('55975', acc.BillingPostalCode, 'An empty Billing Zip/Postal Code must be filled');
+        Assert.areEqual('DJ', acc.BillingCountry, 'An empty Billing Country must be filled');
+    }
+
+    //SFEUCMSD-164 An existing account keeps its own Source and a different address is not mixed with the one of the website
+    @isTest
+    static void corporatePendingKeepsDataOfExistingAccount() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        insert new Account(Name = 'Health Aid', AccountSource = 'Other', BillingStreet = 'Bole Road');
+
+        Test.startTest();
+        postInsertWSData(buildCorporatePayload('02097-8513516141'));
+        Test.stopTest();
+
+        Account acc = getHealthAid();
+        Assert.areEqual('Other', acc.AccountSource, 'The existing Account Source must not be overwritten');
+        Assert.areEqual('Bole Road', acc.BillingStreet, 'The existing street must not be overwritten');
+        Assert.isNull(acc.BillingCity, 'The website city must not be added to a different address');
+    }
+
     //SFEUCMSD-162 Payload of the ticket: "Mrs" must become the Salutation "Mrs." and "Web" must fill the contact Source
     @isTest
     static void pendingMapsSalutationWithoutDotAndSource() {
