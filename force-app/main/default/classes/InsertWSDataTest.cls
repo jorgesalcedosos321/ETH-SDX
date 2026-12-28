@@ -1104,6 +1104,47 @@ private with sharing class InsertWSDataTest {
         return RestContext.response.responseBody.toString();
     }
 
+    //SFEUCMSD-162 Payload of the ticket: "Mrs" must become the Salutation "Mrs." and "Web" must fill the contact Source
+    @isTest
+    static void pendingMapsSalutationWithoutDotAndSource() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', '02097-8513494479'));
+        payload.put('Salutation', 'Mrs');
+
+        Test.startTest();
+        String response = postInsertWSData(JSON.serialize(payload));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), 'PENDING should register the donation: ' + response);
+        Contact donor = [SELECT Salutation, Source__c FROM Contact WHERE npe01__HomeEmail__c = 'tester152@gmail.com'];
+        Assert.areEqual('Mrs.', donor.Salutation, '"Mrs" from the website must map to the Salutation "Mrs."');
+        Assert.areEqual('Web', donor.Source__c, 'The Source sent by the website must be stored on the contact');
+    }
+
+    //SFEUCMSD-162 An existing contact keeps the Source it already has
+    @isTest
+    static void pendingKeepsSourceOfExistingContact() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        insert new Contact(FirstName = 'Test', LastName = 'User152', npe01__HomeEmail__c = 'tester152@gmail.com', Source__c = 'Event');
+
+        Test.startTest();
+        postInsertWSData(buildPaymentStatusPayload('PENDING', '02097-8513494480'));
+        Test.stopTest();
+
+        Assert.areEqual('Event', [SELECT Source__c FROM Contact WHERE npe01__HomeEmail__c = 'tester152@gmail.com' LIMIT 1].Source__c,
+            'The website Source must not overwrite the Source of an existing contact');
+    }
+
+    //SFEUCMSD-162
+    @isTest
+    static void matchingPicklistValueIgnoresCaseAndTrailingDot() {
+        Assert.areEqual('Mrs.', Utils.getMatchingPicklistValue('Contact', 'Salutation', 'mrs'), 'Case and the missing dot must be ignored');
+        Assert.areEqual('Mr.', Utils.getMatchingPicklistValue('Contact', 'Salutation', 'Mr.'), 'An exact value must match');
+        Assert.isNull(Utils.getMatchingPicklistValue('Contact', 'Salutation', 'Sir'), 'An unknown value must not match');
+        Assert.isNull(Utils.getMatchingPicklistValue('Contact', 'Salutation', ''), 'A blank value must not match');
+        Assert.isNull(Utils.getMatchingPicklistValue('Contact', 'No_Such_Field__c', 'Mrs'), 'An unknown field must not match');
+    }
+
     //SFEUCMSD-152 PENDING creates donor and donation with the payment still pending, HANDLED closes that same payment as paid
     @isTest
     static void pendingThenHandledClosesTheSamePayment() {

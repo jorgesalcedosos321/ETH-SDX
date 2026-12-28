@@ -110,10 +110,11 @@ global class InsertWSData {
                 if (isFirstTransaction) { //First Transaction
                     System.debug('###First Transaction');
                     List<Contact> searchListPhone = new List<Contact>();
+                    String sourceFromOrg = null; //SFEUCMSD-162
                     //searchListPhone = [SELECT Id, Phone, Email FROM Contact WHERE Phone =: phoneStr];
                     emailStr = string.escapeSingleQuotes(emailStr);
                     phoneStr = string.escapeSingleQuotes(phoneStr);
-                    searchListPhone = [SELECT Id, npe01__WorkPhone__c, MobilePhone, npe01__WorkEmail__c, npe01__HomeEmail__c FROM Contact WHERE npe01__WorkPhone__c =: phoneStr OR MobilePhone =: phoneStr OR npe01__WorkEmail__c =: emailStr OR npe01__HomeEmail__c =: emailStr];
+                    searchListPhone = [SELECT Id, npe01__WorkPhone__c, MobilePhone, npe01__WorkEmail__c, npe01__HomeEmail__c, Source__c FROM Contact WHERE npe01__WorkPhone__c =: phoneStr OR MobilePhone =: phoneStr OR npe01__WorkEmail__c =: emailStr OR npe01__HomeEmail__c =: emailStr]; //SFEUCMSD-162 Source__c added
                      
                     system.debug('###First Transaction phoneStr: ' + phoneStr);
                     system.debug('###First Transaction searchListPhone: ' + searchListPhone);
@@ -124,11 +125,13 @@ global class InsertWSData {
                                 idContact = cc.Id;
                                 phoneFromOrg = cc.npe01__WorkPhone__c;
                                 emailFromOrg = cc.npe01__WorkEmail__c;
+                                sourceFromOrg = cc.Source__c; //SFEUCMSD-162
                             }
                             else if (!isCorporate && (cc.MobilePhone == phoneStr || cc.npe01__HomeEmail__c == emailStr)) {
                                 idContact = cc.Id;
                                 phoneFromOrg = cc.MobilePhone;
                                 emailFromOrg = cc.npe01__HomeEmail__c;
+                                sourceFromOrg = cc.Source__c; //SFEUCMSD-162
                             }       
                         }
                     }
@@ -157,8 +160,10 @@ global class InsertWSData {
                         }
                     }
                     
-                    if (Utils.isValidPicklistValue('Contact', 'Salutation', ws.Salutation)) {
-                        c.Salutation = ws.Salutation;    
+                    //SFEUCMSD-162 "Mrs" from Kentico must map to "Mrs." instead of falling back to the default
+                    String salutation = Utils.getMatchingPicklistValue('Contact', 'Salutation', ws.Salutation);
+                    if (String.isNotBlank(salutation)) {
+                        c.Salutation = salutation;
                     } else {
                         String defaultvalue = Utils.defaultPicklistValue('Contact', 'Salutation');
                         if (String.isNotBlank(defaultvalue)) {
@@ -215,6 +220,12 @@ global class InsertWSData {
                         }
                     }
                     
+                    //SFEUCMSD-162 Source from the payload (e.g. "Web"); an existing contact keeps the source it already has
+                    String source = Utils.getMatchingPicklistValue('Contact', 'Source__c', ws.Source);
+                    if (String.isNotBlank(source) && String.isBlank(sourceFromOrg)) {
+                        c.Source__c = source;
+                    }
+
                     if (String.isNotBlank(c.Facer__c) && String.isNotBlank(c.Location__c)) {
                     	c.Source__c = 'F2F';
                     }

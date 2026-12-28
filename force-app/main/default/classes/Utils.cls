@@ -101,6 +101,30 @@ public class Utils {
         return false;
     }
     
+    //SFEUCMSD-162 Active picklist value that matches the given text ignoring case, spaces and a trailing dot (Kentico sends "Mrs", Salesforce has "Mrs."); null when none matches
+    public static String getMatchingPicklistValue(String objectApiName, String fieldApiName, String valueToCheck) {
+        String wanted = normalizePicklistText(valueToCheck);
+        Schema.SObjectType objType = Schema.getGlobalDescribe().get(objectApiName);
+        if (String.isBlank(wanted) || objType == null) {
+            return null;
+        }
+        Schema.SObjectField field = objType.getDescribe().fields.getMap().get(fieldApiName);
+        if (field == null) {
+            return null;
+        }
+        for (Schema.PicklistEntry entry : field.getDescribe().getPicklistValues()) {
+            if (entry.isActive() && normalizePicklistText(entry.getValue()) == wanted) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    //SFEUCMSD-162
+    private static String normalizePicklistText(String value) {
+        return String.isBlank(value) ? '' : value.trim().removeEnd('.').trim().toLowerCase();
+    }
+
     public static String defaultPicklistValue(String objectApiName, String fieldApiName) {
         // Describe the object and field
         // Get the Object Describe Result
