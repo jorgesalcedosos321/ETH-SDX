@@ -52,3 +52,7 @@ outputs/Local Sponsorship Data*.xlsx
 outputs/Ticket151_*
 outputs/REST SERVICE CONNECTION IN SALESFORCE V1.7 MARINA.docx
 outputs/REST SERVICE CONNECTION IN SALESFORCE V1.8 JLSK.docx
+
+# SFEUCMSD-166 sponsor and child personal data
+outputs/166 *.xlsx
+outputs/Ticket166_*
