@@ -331,6 +331,10 @@ global class InsertWSData {
                                 }
                                 
                                 rd.Transaction_ID__c = ws.TransactionId;
+                                //SFEUCMSD-163 a value the picklists do not have is left blank instead of failing the donation
+                                rd.Payment_Type__c = Utils.getMatchingPicklistValue('npe03__Recurring_Donation__c', 'Payment_Type__c', ws.PaymentType);
+                                rd.npsp__PaymentMethod__c = Utils.getMatchingPicklistValue('npe03__Recurring_Donation__c', 'npsp__PaymentMethod__c', ws.PaymentMethod);
+                                rd.Donation_GUID__c = ws.DonationGuid;
                                 rd.npe03__Amount__c = amount;
                                 rd.npe03__Schedule_Type__c = 'Multiply By';
                                 
@@ -369,6 +373,7 @@ global class InsertWSData {
                                 opp.Donor_Type__c = donorType;
                                 opp.Donation_Type__c = ws.FormType;
                                 opp.Donation_ID__c = ws.DonationId; 
+                                opp.Donation_GUID__c = ws.DonationGuid; //SFEUCMSD-163
                                 opp.CloseDate = startDatetime.date();
                                 opp.Name = 'Opportunity ' + ws.DonationId;
                                 
@@ -407,6 +412,7 @@ global class InsertWSData {
                                 for (Opportunity opp : oppsRelated) {
                                 	opp.Donor_Type__c = donorType;  
                                     opp.Donation_ID__c = ws.DonationId; 
+                                    opp.Donation_GUID__c = ws.DonationGuid; //SFEUCMSD-163
                                     opp.Donation_Type__c = ws.FormType;
                                     opp.Currency__c = currencyValue;
                                     if (String.isNotBlank(ws.FacerId) && String.isNotBlank(ws.FacerLocationId) && String.isBlank(ws.CampaignId)) {
@@ -500,6 +506,11 @@ global class InsertWSData {
                         }
                         oppPayments[0].Transaction_Ref__c = ws.ReferenceId;
                         oppPayments[0].npe01__Payment_Method__c = paymentType;
+                        //SFEUCMSD-163 a recurring donation keeps PaymentType in its own field, so its payments all carry the PaymentMethod
+                        String paymentMethod = Utils.getMatchingPicklistValue('npe03__Recurring_Donation__c', 'npsp__PaymentMethod__c', ws.PaymentMethod);
+                        if (String.isNotBlank(oppPayments[0].npe01__Opportunity__r.npe03__Recurring_Donation__c) && String.isNotBlank(paymentMethod)) {
+                            oppPayments[0].npe01__Payment_Method__c = paymentMethod;
+                        }
                         oppPayments[0].npe01__Payment_Date__c =  system.now().date();
                         oppPayments[0].npe01__Paid__c = true;
                         oppPayments[0].npe01__Written_Off__c = false;

@@ -1121,6 +1121,77 @@ private with sharing class InsertWSDataTest {
         Assert.areEqual('Web', donor.Source__c, 'The Source sent by the website must be stored on the contact');
     }
 
+    //SFEUCMSD-163 Payment Type, Payment Method, Currency, Transaction ID and Donation GUID of the payload are stored, before and after HANDLED
+    @isTest
+    static void paymentFieldsAndIdentifiersAreStored() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        String donationId = '02097-8513494481';
+
+        Test.startTest();
+        String response = postInsertWSData(buildPaymentStatusPayload('PENDING', donationId));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        npe03__Recurring_Donation__c rd = [
+            SELECT Payment_Type__c, npsp__PaymentMethod__c, Transaction_ID__c, Donation_GUID__c
+            FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = :donationId
+        ];
+        Assert.areEqual('Credit Card', rd.Payment_Type__c);
+        Assert.areEqual('Online', rd.npsp__PaymentMethod__c);
+        Assert.areEqual(donationId, rd.Transaction_ID__c);
+        Assert.areEqual('ca6d64a9-d3f7-425d-aeae-5ef9474d8829', rd.Donation_GUID__c);
+        Opportunity opp = [SELECT Currency__c, Donation_GUID__c FROM Opportunity WHERE npe03__Recurring_Donation__c = :rd.Id ORDER BY CloseDate LIMIT 1];
+        Assert.areEqual('ETB', opp.Currency__c);
+        Assert.areEqual(rd.Donation_GUID__c, opp.Donation_GUID__c);
+        npe01__OppPayment__c pending = [
+            SELECT npe01__Paid__c, npe01__Payment_Method__c FROM npe01__OppPayment__c
+            WHERE npe01__Opportunity__c = :opp.Id ORDER BY npe01__Scheduled_Date__c LIMIT 1
+        ];
+        Assert.isFalse(pending.npe01__Paid__c, 'The payment method must not mark the payment as paid');
+
+        postInsertWSData(buildPaymentStatusPayload('HANDLED', donationId));
+        npe01__OppPayment__c paid = [SELECT npe01__Paid__c, npe01__Payment_Method__c FROM npe01__OppPayment__c WHERE Id = :pending.Id];
+        Assert.isTrue(paid.npe01__Paid__c);
+        Assert.areEqual('Online', paid.npe01__Payment_Method__c, 'HANDLED must keep the payment method');
+    }
+
+    //SFEUCMSD-163 Unknown payment values are left blank and the donation is still registered
+    @isTest
+    static void unknownPaymentValuesDoNotBlockTheDonation() {
+        Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', '02097-8513494482'));
+        payload.put('PaymentType', 'Barter');
+        payload.put('PaymentMethod', 'Pigeon');
+
+        Test.startTest();
+        String response = postInsertWSData(JSON.serialize(payload));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        npe03__Recurring_Donation__c rd = [SELECT Payment_Type__c, npsp__PaymentMethod__c FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = '02097-8513494482'];
+        Assert.isNull(rd.Payment_Type__c);
+        Assert.isNull(rd.npsp__PaymentMethod__c);
+    }
+
+    //SFEUCMSD-163 A one-off donation stores the Donation GUID on the opportunity and still takes PaymentType as method of its payment
+    @isTest
+    static void oneOffStoresDonationGuid() {
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(buildPaymentStatusPayload('PENDING', '02097-8513494483'));
+        payload.put('FormType', 'One-time Donation');
+
+        Test.startTest();
+        String response = postInsertWSData(JSON.serialize(payload));
+        payload.put('PaymentStatus', 'HANDLED');
+        String handledResponse = postInsertWSData(JSON.serialize(payload));
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        Assert.isTrue(handledResponse.contains('was paid'), handledResponse);
+        Opportunity opp = [SELECT Id, Donation_GUID__c FROM Opportunity WHERE Donation_ID__c = '02097-8513494483'];
+        Assert.areEqual('ca6d64a9-d3f7-425d-aeae-5ef9474d8829', opp.Donation_GUID__c);
+        Assert.areEqual('Credit Card', [SELECT npe01__Payment_Method__c FROM npe01__OppPayment__c WHERE npe01__Opportunity__c = :opp.Id LIMIT 1].npe01__Payment_Method__c);
+    }
+
     //SFEUCMSD-162 An existing contact keeps the Source it already has
     @isTest
     static void pendingKeepsSourceOfExistingContact() {

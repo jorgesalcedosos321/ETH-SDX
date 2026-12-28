@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Donation_GUID__c</fullName>
+    <description>SFEUCMSD-163: DonationGuid sent by the Kentico website, the unique identifier of the donation in Kentico.</description>
+    <externalId>false</externalId>
+    <inlineHelpText>Unique identifier of the donation in the Kentico website.</inlineHelpText>
+    <label>Donation GUID</label>
+    <length>50</length>
+    <required>false</required>
+    <trackFeedHistory>false</trackFeedHistory>
+    <trackHistory>false</trackHistory>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>
