@@ -669,6 +669,8 @@ global class InsertWSData {
     @TestVisible
     private static void setSponsorshipFields(npe03__Recurring_Donation__c rd, WSUtilsV2.WSV2 ws, Id donorId, Boolean isCorporate) {
         String objectName = 'npe03__Recurring_Donation__c';
+        //SFEUCMSD-167 DonationType fills Sponsorship Type; SponsorshipType, when it is also sent, still wins below
+        rd.Sponsorship_Type__c = Utils.getMatchingPicklistValue(objectName, 'Sponsorship_Type__c', ws.DonationType);
         if (String.isNotBlank(ws.SponsorshipType) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Type__c', ws.SponsorshipType)) {
             rd.Sponsorship_Type__c = ws.SponsorshipType;
         }
@@ -681,6 +683,13 @@ global class InsertWSData {
         }
         if (String.isNotBlank(ws.Gender) && Utils.isValidPicklistValue(objectName, 'Sponsorship_Preference__c', ws.Gender)) {
             rd.Sponsorship_Preference__c = ws.Gender;
+        }
+        //SFEUCMSD-167 Preference fills Sponsorship Preference and wins over Gender; "Either" is called "No Preference" in this field.
+        //Preferences of other sponsorship types (e.g. "SchoolFees") are not values of this field and only fill the category
+        String wantedPreference = String.isNotBlank(ws.Preference) && ws.Preference.trim().equalsIgnoreCase('Either') ? 'No Preference' : ws.Preference;
+        String sponsorshipPreference = Utils.getMatchingPicklistValue(objectName, 'Sponsorship_Preference__c', wantedPreference);
+        if (sponsorshipPreference != null) {
+            rd.Sponsorship_Preference__c = sponsorshipPreference;
         }
         //SFEUCMSD-152 Sponsorship Type depends on Donation Type and Category on Sponsorship Type (restricted dependent picklists):
         //a value outside its controlling value would fail the whole donation, so it is left blank instead

@@ -1370,6 +1370,51 @@ private with sharing class InsertWSDataTest {
         Assert.areEqual('020-524-0001', rd.Sponsorship_ID__c);
     }
 
+    //SFEUCMSD-167 payload of the ticket: DonationType fills Sponsorship Type and Preference fills Sponsorship Preference
+    @isTest
+    static void sponsorshipMapsDonationTypeAndPreference() {
+        String payload = '{"TransactionId":"639338050339044873","TransactionDate":"20261225141713","FormType":"Sponsorship","Salutation":"Mr.",'
+            + '"FirstName":"Child","LastName":"Boy Test","AddressLine1":"Street 1","Zip":"0002","City":"7500","Region":"Gambela","Country":"MK",'
+            + '"Email":"tester167@example.com","Phone":"911 761 63","PhoneArea":"+251","CampaignId":"I04","Source":"Web","PaymentMethod":"Online",'
+            + '"DonationId":"SP167-0001","DonationGuid":"ad790070-9d84-4c4d-a7ab-6bc23037db70","Amount":"5500.00","Currency":"ETB",'
+            + '"DonationType":"Child","Preference":"Boy","Frequency":"monthly","PaymentStatus":"PENDING","PaymentType":"Credit Card"}';
+
+        Test.startTest();
+        String response = postInsertWSData(payload);
+        Test.stopTest();
+
+        Assert.isTrue(response.contains('was created'), response);
+        npe03__Recurring_Donation__c rd = [
+            SELECT Sponsorship_Type__c, Sponsorship_Preference__c, Sponsorship_Category__c
+            FROM npe03__Recurring_Donation__c WHERE Donation_ID__c = 'SP167-0001'
+        ];
+        Assert.areEqual('Child', rd.Sponsorship_Type__c, 'DonationType must fill Sponsorship Type');
+        Assert.areEqual('Boy', rd.Sponsorship_Preference__c, 'Preference must fill Sponsorship Preference');
+        Assert.areEqual('Boy', rd.Sponsorship_Category__c, 'Preference keeps filling the category');
+    }
+
+    //SFEUCMSD-167 "Either" is "No Preference", Preference wins over Gender, and a preference of another type leaves Gender in place
+    @isTest
+    static void sponsorshipPreferenceRules() {
+        Assert.areEqual('No Preference', mapSponsorship('Child', 'Either', null).Sponsorship_Preference__c);
+        Assert.areEqual('Girl', mapSponsorship('Child', 'Girl', 'Boy').Sponsorship_Preference__c);
+        Assert.areEqual('Boy', mapSponsorship('Education', 'SchoolFees', 'Boy').Sponsorship_Preference__c);
+        Assert.isNull(mapSponsorship('Family', 'Family of 4', null).Sponsorship_Preference__c);
+        Assert.areEqual('Child', mapSponsorship('child', 'Boy', null).Sponsorship_Type__c, 'Case must be ignored');
+        Assert.isNull(mapSponsorship('Unknown', 'Boy', null).Sponsorship_Type__c, 'An unknown type is left blank');
+    }
+
+    //SFEUCMSD-167
+    private static npe03__Recurring_Donation__c mapSponsorship(String donationType, String preference, String gender) {
+        WSUtilsV2.WSV2 ws = new WSUtilsV2.WSV2();
+        ws.DonationType = donationType;
+        ws.Preference = preference;
+        ws.Gender = gender;
+        npe03__Recurring_Donation__c rd = new npe03__Recurring_Donation__c();
+        InsertWSData.setSponsorshipFields(rd, ws, null, false);
+        return rd;
+    }
+
     //SFEUCMSD-152 sponsorship fields are optional: unknown values are left out and the donation is still registered
     @isTest
     static void sponsorshipWithUnknownValuesIsStillRegistered() {

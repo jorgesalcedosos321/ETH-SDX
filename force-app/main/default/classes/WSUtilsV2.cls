@@ -43,7 +43,7 @@ public class WSUtilsV2 {
         public String DonationGuid;
         public String PaymentMethod;
         public String Source;
-        //SFEUCMSD-152 sponsorship fields, all optional (Preference keeps filling Sponsorship Category)
+        //SFEUCMSD-152 sponsorship fields, all optional (Preference keeps filling Sponsorship Category; SFEUCMSD-167 and also Sponsorship Preference)
         public String SponsorshipType;
         public String VillageSelection;
         public String Age;
