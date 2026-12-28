@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>npe03__Recurring_Donation__c-Enhanced Recurring Donations Layout</members>
+        <members>npe03__Recurring_Donation__c-npe03__Recurring Donation Layout</members>
+        <name>Layout</name>
+    </types>
+    <version>67.0</version>
+</Package>
