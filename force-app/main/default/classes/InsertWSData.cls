@@ -37,7 +37,7 @@ global class InsertWSData {
                 Datetime startDatetime;
                 Date startDate;
                 String validationErrors = '';
-                String currencyValue = String.isBlank(ws.CurrencyAmount) ? 'ETB' : ws.CurrencyAmount;
+                String currencyValue = String.isBlank(ws.CurrencyAmount) ? Utils.DEFAULT_CURRENCY : ws.CurrencyAmount; //SFEUCMSD-163
                 
                 try {
                 	startDatetime = Utils.parseDatetime(ws.TransactionDate);    
@@ -351,6 +351,7 @@ global class InsertWSData {
                                     rd.npe03__Date_Established__c = startDate;
                                 }
                                 
+                                Utils.setStandardCurrency(rd, currencyValue); //SFEUCMSD-163 NPSP copies it to the opportunities and payments
                                 ltsRecurringDonation.add(rd);
                             } else {
                             	//gen = Utils.setJSONGenerator(gen, false, 'Recurring Donation Id already exists:"' + ws.DonationId + '"', '', '', '');    
@@ -366,6 +367,7 @@ global class InsertWSData {
                             if (existsSameDonationId.isEmpty()) {
                                 Opportunity opp = new Opportunity();
                                 opp.Currency__c = currencyValue;
+                                Utils.setStandardCurrency(opp, currencyValue); //SFEUCMSD-163
                                 //opp.Transaction_ID__c = ws.TransactionId;
                                 //opp.npe03__Schedule_Type__c = 'Multiply By';
                                 //opp.npe03__Installment_Period__c = installmentPeriod;

@@ -206,6 +206,9 @@ public class OpportunityService implements IOpportunityService {
                     newRecord.Donation_ID__c = opp.Donation_ID__c ; 
                     newRecord.Donation_Type__c = opp.Donation_Type__c;
                     newRecord.Currency__c = opp.Currency__c;
+                    if (String.isNotBlank(opp.Currency__c)) {
+                        Utils.setStandardCurrency(newRecord, opp.Currency__c); //SFEUCMSD-163 the standard currency follows Currency__c
+                    }
                     newRecord.Donation_ID__c = opp.Donation_ID__c; 
                     newRecord.CampaignId = opp.CampaignId;
 				}
