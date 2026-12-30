@@ -23,6 +23,15 @@
                 <behavior>Required</behavior>
                 <field>npe03__Date_Established__c</field>
             </layoutItems>
+            <!-- SFEUCMSD-167 -->
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Type__c</field>
+            </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Preference__c</field>
+            </layoutItems>
             <layoutItems>
                 <behavior>Edit</behavior>
                 <field>Sponsorship_Subtype__c</field>

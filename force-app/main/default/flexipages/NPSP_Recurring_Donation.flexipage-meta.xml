@@ -135,6 +135,17 @@
                 <identifier>RecordSponsorship_Age_Preference_cField</identifier>
             </fieldInstance>
         </itemInstances>
+        <!-- SFEUCMSD-167 Sponsorship Type (Child / Family / Education) -->
+        <itemInstances>
+            <fieldInstance>
+                <fieldInstanceProperties>
+                    <name>uiBehavior</name>
+                    <value>none</value>
+                </fieldInstanceProperties>
+                <fieldItem>Record.Sponsorship_Type__c</fieldItem>
+                <identifier>RecordSponsorship_Type_cField</identifier>
+            </fieldInstance>
+        </itemInstances>
         <itemInstances>
             <fieldInstance>
                 <fieldInstanceProperties>

@@ -54,6 +54,15 @@
                 <behavior>Edit</behavior>
                 <field>npsp__ClosedReason__c</field>
             </layoutItems>
+            <!-- SFEUCMSD-167 -->
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Type__c</field>
+            </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Preference__c</field>
+            </layoutItems>
             <layoutItems>
                 <behavior>Edit</behavior>
                 <field>Sponsorship_Subtype__c</field>
