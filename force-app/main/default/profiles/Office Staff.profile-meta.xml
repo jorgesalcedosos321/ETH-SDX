@@ -16,4 +16,22 @@
         <field>npe03__Recurring_Donation__c.Sponsorship_Preference__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <!-- SFEUCMSD-167 -->
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>npe03__Recurring_Donation__c.Sponsorship_Age_Preference__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <!-- SFEUCMSD-167 -->
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>npe03__Recurring_Donation__c.Sponsorship_ID__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <!-- SFEUCMSD-167 -->
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>npe03__Recurring_Donation__c.Sponsorship_Location__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
 </Profile>

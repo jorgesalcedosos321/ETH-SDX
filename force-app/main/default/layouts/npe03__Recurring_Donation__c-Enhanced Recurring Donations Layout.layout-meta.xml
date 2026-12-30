@@ -32,6 +32,23 @@
                 <behavior>Edit</behavior>
                 <field>Sponsorship_Preference__c</field>
             </layoutItems>
+            <!-- SFEUCMSD-167 fields filled by the website -->
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Category__c</field>
+            </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Location__c</field>
+            </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Sponsorship_Age_Preference__c</field>
+            </layoutItems>
+            <layoutItems>
+                <behavior>Readonly</behavior>
+                <field>Sponsorship_ID__c</field>
+            </layoutItems>
             <layoutItems>
                 <behavior>Edit</behavior>
                 <field>Sponsorship_Subtype__c</field>
