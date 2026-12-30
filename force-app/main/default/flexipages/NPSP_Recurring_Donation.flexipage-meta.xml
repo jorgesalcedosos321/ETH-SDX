@@ -156,6 +156,27 @@
                 <identifier>RecordSponsorship_Preference_cField</identifier>
             </fieldInstance>
         </itemInstances>
+        <!-- SFEUCMSD-167 Sponsorship Category and ID, as in production -->
+        <itemInstances>
+            <fieldInstance>
+                <fieldInstanceProperties>
+                    <name>uiBehavior</name>
+                    <value>none</value>
+                </fieldInstanceProperties>
+                <fieldItem>Record.Sponsorship_Category__c</fieldItem>
+                <identifier>RecordSponsorship_Category_cField</identifier>
+            </fieldInstance>
+        </itemInstances>
+        <itemInstances>
+            <fieldInstance>
+                <fieldInstanceProperties>
+                    <name>uiBehavior</name>
+                    <value>readonly</value>
+                </fieldInstanceProperties>
+                <fieldItem>Record.Sponsorship_ID__c</fieldItem>
+                <identifier>RecordSponsorship_ID_cField</identifier>
+            </fieldInstance>
+        </itemInstances>
         <itemInstances>
             <fieldInstance>
                 <fieldInstanceProperties>
