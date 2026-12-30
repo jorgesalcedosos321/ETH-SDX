@@ -103,14 +103,10 @@ public class Utils {
     
     public static final String DEFAULT_CURRENCY = 'ETB'; //SFEUCMSD-163
 
-    //SFEUCMSD-163 Standard currency of the record, only when multiple currencies are active in the org (the field does not exist otherwise,
-    //so it is set dynamically). A blank currency, or one that is not active in Salesforce, is saved as ETB instead of failing the donation
-    public static void setStandardCurrency(SObject record, String currencyCode) {
-        if (!UserInfo.isMultiCurrencyOrganization()) {
-            return;
-        }
+    //SFEUCMSD-163 Value for CurrencyIsoCode. A blank currency, or one that is not active in Salesforce, becomes ETB instead of failing the donation
+    public static String getActiveCurrency(String currencyCode) {
         String activeCurrency = getMatchingPicklistValue('Opportunity', 'CurrencyIsoCode', currencyCode);
-        record.put('CurrencyIsoCode', activeCurrency == null ? DEFAULT_CURRENCY : activeCurrency);
+        return activeCurrency == null ? DEFAULT_CURRENCY : activeCurrency;
     }
 
     //SFEUCMSD-162 Active picklist value that matches the given text ignoring case, spaces and a trailing dot (Kentico sends "Mrs", Salesforce has "Mrs."); null when none matches

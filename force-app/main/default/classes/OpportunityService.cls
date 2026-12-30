@@ -197,7 +197,7 @@ public class OpportunityService implements IOpportunityService {
 			}
 		}
 
-        List<Opportunity> firstOppsRelated = [SELECT Id, npe03__Recurring_Donation__c, CampaignId, Donation_ID__c, Currency__c, Donor_Type__c, Donation_Type__c FROM Opportunity WHERE npe03__Recurring_Donation__c IN : rdIds AND npsp__Recurring_Donation_Installment_Number__c = 1];
+        List<Opportunity> firstOppsRelated = [SELECT Id, npe03__Recurring_Donation__c, CampaignId, Donation_ID__c, CurrencyIsoCode, Donor_Type__c, Donation_Type__c FROM Opportunity WHERE npe03__Recurring_Donation__c IN : rdIds AND npsp__Recurring_Donation_Installment_Number__c = 1];
 		
         for (Opportunity newRecord : newRecords) {
 			for (Opportunity opp : firstOppsRelated) {
@@ -205,10 +205,7 @@ public class OpportunityService implements IOpportunityService {
                     newRecord.Donor_Type__c = opp.Donor_Type__c;  
                     newRecord.Donation_ID__c = opp.Donation_ID__c ; 
                     newRecord.Donation_Type__c = opp.Donation_Type__c;
-                    newRecord.Currency__c = opp.Currency__c;
-                    if (String.isNotBlank(opp.Currency__c)) {
-                        Utils.setStandardCurrency(newRecord, opp.Currency__c); //SFEUCMSD-163 the standard currency follows Currency__c
-                    }
+                    newRecord.CurrencyIsoCode = opp.CurrencyIsoCode; //SFEUCMSD-163
                     newRecord.Donation_ID__c = opp.Donation_ID__c; 
                     newRecord.CampaignId = opp.CampaignId;
 				}

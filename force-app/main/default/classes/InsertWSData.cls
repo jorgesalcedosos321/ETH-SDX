@@ -37,7 +37,7 @@ global class InsertWSData {
                 Datetime startDatetime;
                 Date startDate;
                 String validationErrors = '';
-                String currencyValue = String.isBlank(ws.CurrencyAmount) ? Utils.DEFAULT_CURRENCY : ws.CurrencyAmount; //SFEUCMSD-163
+                String currencyValue = Utils.getActiveCurrency(ws.CurrencyAmount); //SFEUCMSD-163
                 
                 try {
                 	startDatetime = Utils.parseDatetime(ws.TransactionDate);    
@@ -351,7 +351,7 @@ global class InsertWSData {
                                     rd.npe03__Date_Established__c = startDate;
                                 }
                                 
-                                Utils.setStandardCurrency(rd, currencyValue); //SFEUCMSD-163 NPSP copies it to the opportunities and payments
+                                rd.CurrencyIsoCode = currencyValue; //SFEUCMSD-163 NPSP copies it to the opportunities and payments
                                 ltsRecurringDonation.add(rd);
                             } else {
                             	//gen = Utils.setJSONGenerator(gen, false, 'Recurring Donation Id already exists:"' + ws.DonationId + '"', '', '', '');    
@@ -366,8 +366,7 @@ global class InsertWSData {
                             system.debug('###First Transaction existsSameDonationId:' + existsSameDonationId);    
                             if (existsSameDonationId.isEmpty()) {
                                 Opportunity opp = new Opportunity();
-                                opp.Currency__c = currencyValue;
-                                Utils.setStandardCurrency(opp, currencyValue); //SFEUCMSD-163
+                                opp.CurrencyIsoCode = currencyValue; //SFEUCMSD-163
                                 //opp.Transaction_ID__c = ws.TransactionId;
                                 //opp.npe03__Schedule_Type__c = 'Multiply By';
                                 //opp.npe03__Installment_Period__c = installmentPeriod;
@@ -411,14 +410,13 @@ global class InsertWSData {
                             if (!ltsRecurringDonation.isEmpty()){
                                 INSERT ltsRecurringDonation;
                                 errorsRD = false;
-                                List<Opportunity> oppsRelated = [SELECT Id, CampaignId, Donation_ID__c, Currency__c, Donor_Type__c, Donation_Type__c FROM Opportunity WHERE npe03__Recurring_Donation__c =: ltsRecurringDonation[0].Id];
+                                List<Opportunity> oppsRelated = [SELECT Id, CampaignId, Donation_ID__c, Donor_Type__c, Donation_Type__c FROM Opportunity WHERE npe03__Recurring_Donation__c =: ltsRecurringDonation[0].Id];
                                 
                                 for (Opportunity opp : oppsRelated) {
                                 	opp.Donor_Type__c = donorType;  
                                     opp.Donation_ID__c = ws.DonationId; 
                                     opp.Donation_GUID__c = ws.DonationGuid; //SFEUCMSD-163
                                     opp.Donation_Type__c = ws.FormType;
-                                    opp.Currency__c = currencyValue;
                                     if (String.isNotBlank(ws.FacerId) && String.isNotBlank(ws.FacerLocationId) && String.isBlank(ws.CampaignId)) {
                                         opp.CampaignId = getCampaignDefault();
                                     } 

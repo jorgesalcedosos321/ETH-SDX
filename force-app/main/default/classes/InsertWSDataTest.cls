@@ -1212,8 +1212,8 @@ private with sharing class InsertWSDataTest {
         Assert.areEqual('Online', rd.npsp__PaymentMethod__c);
         Assert.areEqual(donationId, rd.Transaction_ID__c);
         Assert.areEqual('ca6d64a9-d3f7-425d-aeae-5ef9474d8829', rd.Donation_GUID__c);
-        Opportunity opp = [SELECT Currency__c, Donation_GUID__c FROM Opportunity WHERE npe03__Recurring_Donation__c = :rd.Id ORDER BY CloseDate LIMIT 1];
-        Assert.areEqual('ETB', opp.Currency__c);
+        Opportunity opp = [SELECT CurrencyIsoCode, Donation_GUID__c FROM Opportunity WHERE npe03__Recurring_Donation__c = :rd.Id ORDER BY CloseDate LIMIT 1];
+        Assert.areEqual('ETB', opp.CurrencyIsoCode); //SFEUCMSD-163
         Assert.areEqual(rd.Donation_GUID__c, opp.Donation_GUID__c);
         npe01__OppPayment__c pending = [
             SELECT npe01__Paid__c, npe01__Payment_Method__c FROM npe01__OppPayment__c
@@ -1227,7 +1227,7 @@ private with sharing class InsertWSDataTest {
         Assert.areEqual('Online', paid.npe01__Payment_Method__c, 'HANDLED must keep the payment method');
     }
 
-    //SFEUCMSD-163 With multiple currencies active, the donation, its opportunity and its payment carry the currency of the payload
+    //SFEUCMSD-163 The donation, its opportunity and its payment carry the currency of the payload
     @isTest
     static void standardCurrencyIsStoredOnTheDonation() {
         Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
@@ -1238,33 +1238,24 @@ private with sharing class InsertWSDataTest {
         Test.stopTest();
 
         Assert.isTrue(response.contains('was created'), response);
-        if (UserInfo.isMultiCurrencyOrganization()) {
-            SObject payment = Database.query(
-                'SELECT CurrencyIsoCode, npe01__Opportunity__r.CurrencyIsoCode, npe01__Opportunity__r.npe03__Recurring_Donation__r.CurrencyIsoCode '
-                + 'FROM npe01__OppPayment__c WHERE npe01__Opportunity__r.npe03__Recurring_Donation__r.Donation_ID__c = :donationId LIMIT 1'
-            );
-            SObject opp = payment.getSObject('npe01__Opportunity__r');
-            Assert.areEqual('ETB', payment.get('CurrencyIsoCode'));
-            Assert.areEqual('ETB', opp.get('CurrencyIsoCode'));
-            Assert.areEqual('ETB', opp.getSObject('npe03__Recurring_Donation__r').get('CurrencyIsoCode'));
-        }
+        npe01__OppPayment__c payment = [
+            SELECT CurrencyIsoCode, npe01__Opportunity__r.CurrencyIsoCode, npe01__Opportunity__r.npe03__Recurring_Donation__r.CurrencyIsoCode
+            FROM npe01__OppPayment__c WHERE npe01__Opportunity__r.npe03__Recurring_Donation__r.Donation_ID__c = :donationId LIMIT 1
+        ];
+        Assert.areEqual('ETB', payment.CurrencyIsoCode);
+        Assert.areEqual('ETB', payment.npe01__Opportunity__r.CurrencyIsoCode);
+        Assert.areEqual('ETB', payment.npe01__Opportunity__r.npe03__Recurring_Donation__r.CurrencyIsoCode);
     }
 
-    //SFEUCMSD-163 A blank or unknown currency becomes ETB; nothing is set when the org has a single currency
+    //SFEUCMSD-163 A blank or unknown currency becomes ETB
     @isTest
     static void standardCurrencyDefaultsToETB() {
         for (String currencyCode : new List<String>{ 'ETB', 'etb', '', null, 'XXX' }) {
-            Opportunity opp = new Opportunity();
-            Utils.setStandardCurrency(opp, currencyCode);
-            Assert.areEqual(
-                UserInfo.isMultiCurrencyOrganization() ? 'ETB' : null,
-                opp.getPopulatedFieldsAsMap().get('CurrencyIsoCode'),
-                'Currency sent: ' + currencyCode
-            );
+            Assert.areEqual('ETB', Utils.getActiveCurrency(currencyCode), 'Currency sent: ' + currencyCode);
         }
     }
 
-    //SFEUCMSD-163 The next installments take Currency__c and the standard currency from the first one
+    //SFEUCMSD-163 The next installments take the currency from the first one
     @isTest
     static void nextInstallmentTakesTheCurrencyOfTheFirst() {
         Test.setMock(HttpCalloutMock.class, new ArifPayHttpMock());
@@ -1278,8 +1269,7 @@ private with sharing class InsertWSDataTest {
         Opportunity next = new Opportunity(npe03__Recurring_Donation__c = rdId, npsp__Recurring_Donation_Installment_Number__c = 2);
         new OpportunityService().setDefaultValuesForRDOpportunity(new List<Opportunity>{ next });
 
-        Assert.areEqual('ETB', next.Currency__c);
-        Assert.areEqual(UserInfo.isMultiCurrencyOrganization() ? 'ETB' : null, next.getPopulatedFieldsAsMap().get('CurrencyIsoCode'));
+        Assert.areEqual('ETB', next.CurrencyIsoCode);
     }
 
     //SFEUCMSD-163 Unknown payment values are left blank and the donation is still registered

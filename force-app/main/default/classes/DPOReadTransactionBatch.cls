@@ -34,7 +34,7 @@ global class DPOReadTransactionBatch implements Database.Stateful, Schedulable, 
                                          			npe01__Opportunity__r.npe03__Recurring_Donation__r.npe03__Contact__r.MailingCountry,
                                          			npe01__Opportunity__r.npe03__Recurring_Donation__r.npe03__Contact__r.MailingPostalCode,
                                          			npe01__Opportunity__r.npe03__Recurring_Donation__r.npe03__Contact__r.MailingCity,
-                                         			npe01__Payment_Amount__c, npe01__Opportunity__r.Currency__c
+                                         			npe01__Payment_Amount__c, npe01__Opportunity__r.CurrencyIsoCode
                                          FROM npe01__OppPayment__c 
                                          WHERE ((npe01__Scheduled_Date__c =: todayDate AND Attempts__c = 0) OR 
                                                 (npe01__Scheduled_Date__c =: yesterdayDate AND Attempts__c = 1) OR
@@ -91,10 +91,7 @@ global class DPOReadTransactionBatch implements Database.Stateful, Schedulable, 
                 String CompanyRef = '';
                 contactCountry = Utils.getAlpha2Code(contactCountry);
                 Decimal paymentAmount = payObj.npe01__Payment_Amount__c;
-                String currencyAmount = payObj.npe01__Opportunity__r.Currency__c;
-                if (String.isBlank(currencyAmount)) {
-                    currencyAmount = 'ETH';
-                }
+                String currencyAmount = payObj.npe01__Opportunity__r.CurrencyIsoCode; //SFEUCMSD-163 always filled, so no default is needed
                 
                 //STARTING: 1st Step: Creating new Token for subsequence payment
                 DPOClasses.TransactionData transactionData = new DPOClasses.TransactionData(paymentAmount, currencyAmount, 0,
